@@ -3,7 +3,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { REGIONS } from '../../core/catalog-query';
+import { CatalogFilters, DEFAULT_FILTERS, queryCatalog, REGIONS } from '../../core/catalog-query';
 import { Card, CollectionStatus, ILLUSTRATION_LABELS, parseEuroInput } from '../../core/collection';
 import { CollectionStore } from '../../core/collection-store';
 import { CardArt } from '../../shared/card-art';
@@ -26,9 +26,32 @@ export class CardDetailPage {
   private readonly _params = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,
   });
+  private readonly _queryParams = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap,
+  });
   private readonly returnPaths: Record<string, string> = { deseos: '/deseos', albumes: '/albumes' };
-  protected readonly returnPath =
-    this.returnPaths[this.route.snapshot.queryParamMap.get('from') ?? ''] ?? '/';
+  protected readonly returnPath = computed((): [string, Record<string, string>] => {
+    const params = this._queryParams();
+    const destination = params.get('from') === 'deseos' ? '/deseos' : '/';
+    const catalogParams: Record<string, string> = {};
+    for (const key of [
+      'q',
+      'generation',
+      'status',
+      'illustration',
+      'language',
+      'set',
+      'available',
+      'sort',
+      'form',
+      'advanced',
+      'page',
+    ]) {
+      const value = params.get(key);
+      if (value) catalogParams[key] = value;
+    }
+    return [destination, catalogParams];
+  });
   protected readonly _pokemon = computed(() =>
     this.store._allSpecies().find((pokemon) => pokemon.id === Number(this._params().get('id'))),
   );
@@ -56,6 +79,69 @@ export class CardDetailPage {
   protected readonly _marketStatus = signal<'loading' | 'ready' | 'error'>('loading');
   protected readonly illustrationLabels = ILLUSTRATION_LABELS;
   protected readonly regions = REGIONS;
+  protected readonly _mutationPending = signal(false);
+  protected readonly detailQueryParams = computed(() => {
+    const params = this._queryParams();
+    const result: Record<string, string> = {};
+    for (const key of [
+      'q',
+      'generation',
+      'status',
+      'illustration',
+      'language',
+      'set',
+      'available',
+      'sort',
+      'form',
+      'advanced',
+      'page',
+    ]) {
+      const value = params.get(key);
+      if (value) result[key] = value;
+    }
+    if (params.get('from')) result['from'] = params.get('from')!;
+    return result;
+  });
+  protected readonly filteredPosition = computed(() => {
+    const params = this._queryParams();
+    const integer = (key: string, fallback = 0): number => {
+      const value = Number(params.get(key));
+      return Number.isInteger(value) ? value : fallback;
+    };
+    const status = params.get('status');
+    const sort = params.get('sort');
+    const form = params.get('form');
+    const filters: CatalogFilters = {
+      ...DEFAULT_FILTERS,
+      query: params.get('q') ?? '',
+      generation: Math.min(20, Math.max(0, integer('generation'))),
+      status:
+        status === 'owned' || status === 'wanted' || status === 'selected' || status === 'missing'
+          ? status
+          : 'all',
+      illustration: params.get('illustration') ?? '',
+      language: params.get('language') ?? '',
+      set: params.get('set') ?? '',
+      availableOnly: params.get('available') === '1',
+      sort: sort === 'name' || sort === 'art' ? sort : 'number',
+      formType:
+        form === 'default' || form === 'regional' || form === 'mega' || form === 'other'
+          ? form
+          : 'all',
+    };
+    const species = queryCatalog(
+      this.store._allSpecies(),
+      this.store._catalogCards(),
+      this.store._entries(),
+      params.get('from') === 'deseos' ? { ...filters, status: 'wanted' } : filters,
+    );
+    const currentId = this._pokemon()?.id;
+    const index = species.findIndex((pokemon) => pokemon.id === currentId);
+    return {
+      previous: index > 0 ? species[index - 1] : null,
+      next: index >= 0 && index < species.length - 1 ? species[index + 1] : null,
+    };
+  });
 
   public constructor() {
     effect((onCleanup) => {
@@ -113,6 +199,7 @@ export class CardDetailPage {
   }
 
   protected choose(status?: CollectionStatus): void {
+    if (this._mutationPending()) return;
     const card = this._preview();
     if (!card) return;
     if (
@@ -131,22 +218,36 @@ export class CardDetailPage {
       )
     )
       return;
-    if (this.store.selectCard({ ...card, requiresFormConfirmation: false }, status)) {
-      const message = status
-        ? { owned: 'Carta añadida a tu colección.', wanted: 'Carta añadida a tus deseos.' }[status]
-        : 'Carta favorita elegida.';
-      this._feedback.set(message);
+    this._mutationPending.set(true);
+    try {
+      if (this.store.selectCard({ ...card, requiresFormConfirmation: false }, status)) {
+        const message = status
+          ? { owned: 'Carta añadida a tu colección.', wanted: 'Carta añadida a tus deseos.' }[status]
+          : 'Carta favorita elegida.';
+        this._feedback.set(message);
+      } else {
+        this._feedback.set('No se pudo guardar el cambio. Comprueba el aviso mostrado.');
+      }
+    } finally {
+      this._mutationPending.set(false);
     }
   }
 
   protected remove(): void {
+    if (this._mutationPending()) return;
     const pokemon = this._pokemon();
     if (
       !pokemon ||
       !window.confirm('¿Eliminar esta selección y sus importes? También se quitará de tus álbumes.')
     )
       return;
-    if (this.store.remove(pokemon.id)) this._feedback.set('Selección eliminada.');
+    this._mutationPending.set(true);
+    try {
+      if (this.store.remove(pokemon.id)) this._feedback.set('Selección eliminada.');
+      else this._feedback.set('No se pudo eliminar la selección. Comprueba el aviso mostrado.');
+    } finally {
+      this._mutationPending.set(false);
+    }
   }
 
   protected savePrices(): void {

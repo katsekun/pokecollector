@@ -151,7 +151,7 @@
       [attr.aria-expanded]="_advanced()"
       aria-controls="advanced-filters"
       title="Filtros avanzados"
-      (click)="_advanced.update((value) => !value)"
+      (click)="toggleAdvanced()"
     >
       <app-icon name="filters" /><span class="catalog__filter-label"
         >Filtros<span class="sr-only"> avanzados</span></span
@@ -249,7 +249,7 @@
         <a
           class="specimen"
           [routerLink]="['/pokemon', pokemon.id]"
-          [queryParams]="{ from: isWishlist ? 'deseos' : null }"
+          [queryParams]="detailQueryParams(pokemon)"
           [attr.aria-label]="'Ver cartas de ' + pokemon.name"
           [style.animation-delay.ms]="(index % 6) * 35"
         >
@@ -307,13 +307,20 @@
       }
     </div>
     <nav class="pagination" aria-label="Páginas de Pokémon">
-      <span
+      <span class="pagination__range"
         >{{ (_currentPage() - 1) * pageSize + 1 }}–{{
           (_currentPage() - 1) * pageSize + _visible().length
         }}
         de {{ _results().length }}</span
       >
-      <div>
+      <div class="pagination__controls">
+        <button
+          type="button"
+          class="pagination__edge"
+          [disabled]="_currentPage() === 1"
+          (click)="changePage(1)"
+          aria-label="Ir a la primera página"
+        >Primera</button>
         <button
           type="button"
           class="icon-button"
@@ -321,19 +328,36 @@
           (click)="changePage(_currentPage() - 1)"
           title="Página anterior"
           aria-label="Página anterior"
-        >
-          <app-icon name="previous" /></button
-        ><span>{{ _currentPage() }} / {{ _pages() }}</span
-        ><button
+        ><app-icon name="previous" /></button>
+        @for (item of _pageItems(); track item) {
+          @if (item === 'ellipsis-left' || item === 'ellipsis-right') {
+            <span class="pagination__ellipsis" aria-hidden="true">…</span>
+          } @else {
+            <button
+              type="button"
+              class="pagination__page"
+              [class.pagination__page--active]="item === _currentPage()"
+              [attr.aria-current]="item === _currentPage() ? 'page' : null"
+              [attr.aria-label]="'Página ' + item"
+              (click)="changePage(item)"
+            >{{ item }}</button>
+          }
+        }
+        <button
           type="button"
           class="icon-button"
           [disabled]="_currentPage() === _pages()"
           (click)="changePage(_currentPage() + 1)"
           title="Página siguiente"
           aria-label="Página siguiente"
-        >
-          <app-icon name="next" />
-        </button>
+        ><app-icon name="next" /></button>
+        <button
+          type="button"
+          class="pagination__edge"
+          [disabled]="_currentPage() === _pages()"
+          (click)="changePage(_pages())"
+          aria-label="Ir a la última página"
+        >Última</button>
       </div>
     </nav>
   } @else {

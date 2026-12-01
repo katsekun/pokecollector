@@ -1,9 +1,38 @@
-<a class="detail__back" [routerLink]="returnPath"
+<div class="detail__top-nav">
+  <a
+    class="detail__back"
+    [routerLink]="returnPath()[0]"
+    [queryParams]="returnPath()[1]"
   ><app-icon name="back" /> Volver
-  {{
-    returnPath === '/deseos' ? 'a deseos' : returnPath === '/albumes' ? 'a álbumes' : 'a la Pokédex'
-  }}</a
->
+    {{ returnPath()[0] === '/deseos' ? 'a deseos' : 'a la Pokédex' }}</a
+  >
+  <nav class="detail__sequence" aria-label="Navegar entre Pokémon">
+    @if (filteredPosition().previous; as previous) {
+      <a
+        class="detail__sequence-button"
+        [routerLink]="['/pokemon', previous.id]"
+        [queryParams]="detailQueryParams()"
+        aria-label="Anterior: {{ previous.name }}"
+      ><app-icon name="previous" /><span>Anterior</span></a>
+    } @else {
+      <button type="button" class="detail__sequence-button" disabled>
+        <app-icon name="previous" /><span>Anterior</span>
+      </button>
+    }
+    @if (filteredPosition().next; as next) {
+      <a
+        class="detail__sequence-button"
+        [routerLink]="['/pokemon', next.id]"
+        [queryParams]="detailQueryParams()"
+        aria-label="Siguiente: {{ next.name }}"
+      ><span>Siguiente</span><app-icon name="next" /></a>
+    } @else {
+      <button type="button" class="detail__sequence-button" disabled>
+        <span>Siguiente</span><app-icon name="next" />
+      </button>
+    }
+  </nav>
+</div>
 @if (_pokemon(); as pokemon) {
   <div class="page-heading">
     <div>
@@ -103,12 +132,20 @@
               class="button"
               [class.button--primary]="!_isSelected() || _entry()?.status !== 'owned'"
               [class.button--outline]="_isSelected() && _entry()?.status === 'owned'"
+              [disabled]="_mutationPending()"
+              [attr.aria-busy]="_mutationPending()"
               (click)="choose('owned')"
             >
               <app-icon name="check" />{{
                 _isSelected() && _entry()?.status === 'owned' ? 'Ya la tengo' : 'La tengo'
               }}</button
-            ><button type="button" class="button button--outline" (click)="choose('wanted')">
+            ><button
+              type="button"
+              class="button button--outline"
+              [disabled]="_mutationPending()"
+              [attr.aria-busy]="_mutationPending()"
+              (click)="choose('wanted')"
+            >
               <app-icon name="heart" />{{
                 _isSelected() && _entry()?.status === 'wanted' ? 'En mis deseos' : 'La quiero'
               }}
